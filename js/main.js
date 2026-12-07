@@ -12,7 +12,30 @@ const CONTENT = {
   publications: []
 };
 
-// Load manifest (either from file or use default)
+// Load content from the JSON dataset embedded in the page by build.py.
+// Returns true when embedded data was found and used.
+function loadEmbeddedContent() {
+  const el = document.getElementById('content-data');
+  if (!el) return false;
+
+  try {
+    const data = JSON.parse(el.textContent);
+    let found = false;
+    for (const type of Object.keys(CONTENT)) {
+      if (Array.isArray(data[type])) {
+        CONTENT[type] = data[type];
+        found = true;
+      }
+    }
+    return found;
+  } catch (error) {
+    console.warn('Failed to parse embedded content data:', error);
+    return false;
+  }
+}
+
+// Load manifest (either from file or use default) — fetch fallback only,
+// used when the page carries no embedded content data.
 let contentManifest = null;
 
 async function loadManifest() {
@@ -75,8 +98,11 @@ async function loadContentFromDirectory(type) {
   }
 }
 
-// Load all content
+// Load all content: the embedded dataset first; the per-file fetch
+// loader above remains as a fallback for pages without embedded data.
 async function loadAllContent() {
+  if (loadEmbeddedContent()) return;
+
   CONTENT.poetry = await loadContentFromDirectory('poetry');
   CONTENT.artwork = await loadContentFromDirectory('artwork');
   CONTENT.essays = await loadContentFromDirectory('essays');
@@ -211,53 +237,32 @@ const projectCardTemplate = (item) => {
   `;
 };
 
-// Render content sections
+// Render content sections. Cards baked into the HTML at build time are
+// left exactly as they are — rendering only fills grids that are still
+// empty (the fetch-fallback path), so nothing is ever duplicated.
+function renderSection(gridSelector, items, template, emptyMessage) {
+  const grid = $(gridSelector);
+  if (!grid) return;
+  if (grid.querySelector('.card')) return; // Pre-rendered at build time
+
+  if (items.length > 0) {
+    grid.innerHTML = items.map(template).join('');
+  } else {
+    grid.innerHTML = emptyMessage;
+  }
+}
+
 function renderContent() {
-  const poetryGrid = $('#poetry-grid');
-  if (poetryGrid) {
-    if (CONTENT.poetry.length > 0) {
-      poetryGrid.innerHTML = CONTENT.poetry.map(poetryCardTemplate).join('');
-    } else {
-      poetryGrid.innerHTML = '<p style="color: var(--muted); font-style: italic;">Loading writing...</p>';
-    }
-  }
-
-  const artworkGrid = $('#artwork-grid');
-  if (artworkGrid) {
-    if (CONTENT.artwork.length > 0) {
-      artworkGrid.innerHTML = CONTENT.artwork.map(artworkCardTemplate).join('');
-    } else {
-      artworkGrid.innerHTML = '<p style="color: var(--muted); font-style: italic;">Loading artwork...</p>';
-    }
-  }
-
-  // Essays section commented out
-  // const essaysGrid = $('#essays-grid');
-  // if (essaysGrid) {
-  //   if (CONTENT.essays.length > 0) {
-  //     essaysGrid.innerHTML = CONTENT.essays.map(essayCardTemplate).join('');
-  //   } else {
-  //     essaysGrid.innerHTML = '<p style="color: var(--muted); font-style: italic;">No essays published yet.</p>';
-  //   }
-  // }
-
-  const projectsGrid = $('#projects-grid');
-  if (projectsGrid) {
-    if (CONTENT.projects.length > 0) {
-      projectsGrid.innerHTML = CONTENT.projects.map(projectCardTemplate).join('');
-    } else {
-      projectsGrid.innerHTML = '<p style="color: var(--muted); font-style: italic;">Loading projects...</p>';
-    }
-  }
-
-  const publicationsGrid = $('#publications-grid');
-  if (publicationsGrid) {
-    if (CONTENT.publications.length > 0) {
-      publicationsGrid.innerHTML = CONTENT.publications.map(publicationCardTemplate).join('');
-    } else {
-      publicationsGrid.innerHTML = '<p style="color: var(--muted); font-style: italic;">No publications yet.</p>';
-    }
-  }
+  renderSection('#poetry-grid', CONTENT.poetry, poetryCardTemplate,
+    '<p style="color: var(--muted); font-style: italic;">No writing published yet.</p>');
+  renderSection('#artwork-grid', CONTENT.artwork, artworkCardTemplate,
+    '<p style="color: var(--muted); font-style: italic;">No artwork published yet.</p>');
+  renderSection('#essays-grid', CONTENT.essays, essayCardTemplate,
+    '<p style="color: var(--muted); font-style: italic;">No essays published yet.</p>');
+  renderSection('#projects-grid', CONTENT.projects, projectCardTemplate,
+    '<p style="color: var(--muted); font-style: italic;">No projects published yet.</p>');
+  renderSection('#publications-grid', CONTENT.publications, publicationCardTemplate,
+    '<p style="color: var(--muted); font-style: italic;">No publications yet.</p>');
 }
 
 // Mobile menu toggle
